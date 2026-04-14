@@ -91,6 +91,9 @@
                     <label for="calc1-match-cap">Match Cap ($/month)</label>
                     <input type="number" id="calc1-match-cap" class="form-input" placeholder="e.g. 500" min="0">
                 </div>
+                <div class="chart-card" id="chart-card-monthly" style="display: none; width: 100%; height: 100%; background-color: none; ">
+                    <canvas id="projectedChart" style="height: 100%; width: 100%;"></canvas>
+                </div>
             </div>
 
             <button type="button" class="btn btn-primary" id="submitSavingsGoal">Calculate</button>
@@ -182,23 +185,21 @@
     </div>
 
     <div class="dashboard-section">
-        <h3>Savings Projections</h3>
-        <div class="chart-card">
-            <div class="projection-controls">
-                <button class="btn btn-sm btn-outline projection-btn active" data-years="1">1 Year</button>
-                <button class="btn btn-sm btn-outline projection-btn" data-years="3">3 Years</button>
-                <button class="btn btn-sm btn-outline projection-btn" data-years="5">5 Years</button>
-            </div>
-            <canvas id="projectionChart"></canvas>
-            {% if not recent_entries %}
-            <p class="chart-empty">Add savings entries to generate projections.</p>
-            {% endif %}
-        </div>
-    </div>
-
-    <div class="dashboard-section">
         <h3>Recent Entries</h3>
         {% if recent_entries %}
+        <div class="chart-card">
+            <canvas style="showLine: true," id="savingsHistoryChart"></canvas>
+
+            {% if not recent_entries %}
+                <p class="chart-empty">Add savings entries to generate projections.</p>
+            {% else %}
+                <div style="display: flex; flex-direction: row;">
+                    <p class="chart-full">Total amount saved:</p>
+                    <p class="Amount"> ${{ total_saved|floatformat:2 }}</p>
+                </div>
+                
+            {% endif %}
+        </div>
         <div class="entries-table-wrapper">
             <table class="entries-table">
                 <thead>
@@ -243,6 +244,70 @@
 
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+  // --- Savings History chart data from Django template ---
+  const historyEntryLabels = [
+    {% for entry in recent_entries reversed %}
+      "{{ entry.date|date:'Y-m-d' }}"{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  ];
+
+  const historyEntryAmounts = [
+    {% for entry in recent_entries reversed %}
+      {{ entry.amount }}{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  ];
+
+  // --- Render Savings History chart (one point per entry) ---
+  if (historyEntryLabels.length > 0) {
+    const ctxHistory = document.getElementById('savingsHistoryChart').getContext('2d');
+
+    new Chart(ctxHistory, {
+      type: 'line',
+      data: {
+        labels: historyEntryLabels,
+        datasets: [{
+          label: 'Savings Entries ($)',
+          data: historyEntryAmounts,
+          borderColor: '#16a34a',
+          backgroundColor: 'rgba(22, 163, 74, 0.12)',
+          fill: false,
+
+          // show points clearly:
+          pointRadius: 5,
+          pointHoverRadius: 7,
+
+          // IMPORTANT: line hidden so it looks like "points per entry"
+          showLine: false
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) {
+                return '$' + Number(ctx.parsed.y).toLocaleString(undefined, { minimumFractionDigits: 2 });
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { maxTicksLimit: 10 }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { callback: (val) => '$' + Number(val).toLocaleString() }
+          }
+        }
+      }
+    });
+  }
+</script>
 <script>
     const historicalLabels = {{ historical_labels_json|safe }};
     const historicalData = {{ historical_data_json|safe }};
